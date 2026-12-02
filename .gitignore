@@ -16,3 +16,4 @@ gkey.txt
 
 # built downloads (contain owner and address data for every account; not for a public repo)
 dist/
+prospects/
