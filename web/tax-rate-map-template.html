@@ -898,6 +898,9 @@ function crFeats(d){ if(d._f&&d._k===state.crimeSel) return d._f; const k=state.
   d._f=d.cells.filter(c=>c[k]>0).map(c=>{ const x=d.x0+c[0]*d.dx, y=d.y0+c[1]*d.dy;
     return {type:'Feature',geometry:{type:'Polygon',coordinates:[[[x,y],[x+d.dx,y],[x+d.dx,y+d.dy],[x,y+d.dy],[x,y]]]},properties:{b:c[2],a:c[3],m:c[k]/avg}}; });
   d._k=state.crimeSel; return d._f; }
+// business inventory (HCAD business personal property): FTZ prospects
+const INV_C={tax:[240,170,0],fp:[120,128,165],ftz:[0,140,70],link:[60,175,190]}, invCls=p=>p.z===1?'ftz':p.z===2?'link':p.fp>=50?'fp':'tax';
+const invMoney=v=>v>=1e9?'$'+(v/1e9).toFixed(2)+'B':v>=1e6?'$'+(v/1e6).toFixed(v>=1e8?0:1)+'M':'$'+Math.round(v/1e3)+'K';
 // congestion (TxDOT top 100) and hazmat routes
 const hrs=v=>v>=1e6?(v/1e6).toFixed(1)+'M':Math.round(v/1000).toLocaleString()+'k';
 const CG_C={a:[150,0,25],b:[215,40,30],c:[245,135,40]}, cgCls=r=>r<=25?'a':r<=50?'b':'c';
@@ -997,6 +1000,17 @@ const IND=[
   {key:'docks',group:'logistics',label:'Ship docks and drafts (zoom in)',kind:'point',sw:'rgb(70,95,120)',color:()=>[70,95,120],radius:2.8,minZ:11,labelZ:14,
     text:p=>p.name,legend:()=>[['Dock or berth (Houston Pilots list)','dot',[70,95,120]],['Max drafts change; check with the terminal and Houston Pilots','note']],name:p=>p.name,
     tip:p=>{ const m=/^(\d+)\/(\d+)$/.exec(p.draft||''); return `<b>${esc(p.name)}</b><br>${m?'Max draft '+(+m[1])+' ft'+(+m[2]?' '+(+m[2])+' in':''):'No draft listed'}${p.note?'<br>'+esc(p.note):''}<br><span style="color:#8A93A8">Houston Pilots dock list, May 20, 2025</span>`; }},
+  {key:'inventory',group:'logistics',label:'Business inventory (HCAD, FTZ prospects)',kind:'point',sw:'rgb(240,170,0)',color:p=>INV_C[invCls(p)],
+    radius:p=>Math.min(16,3+Math.sqrt(p.tax||0)/260),
+    show:p=>p.v>=state.inv.min&&(p.z?state.inv.ftz:p.fp>=50?state.inv.fp:true),
+    labelZ:14,text:p=>p.n,
+    legend:()=>[['Inventory taxed (freeport under 50%)','dot',INV_C.tax],['Mostly freeport (50% or more)','dot',INV_C.fp],['Already claims the FTZ exemption','dot',INV_C.ftz],['At or next to a mapped FTZ site (possible zone user)','dot',INV_C.link],
+      ['Size = estimated annual tax on inventory. Harris County business accounts with inventory, raw materials and work in progress, as rendered to HCAD for Jan 1, 2026','note']],
+    name:p=>p.n,
+    tip:p=>`<b>${esc(p.n)}</b>${p.b?`<br><span style="color:#8A93A8">${esc(p.b)}</span>`:''}<br>${esc(p.i||'')}<br>${esc(p.a||'')}${p.c?', '+esc(p.c):''}`+
+      `<br><span style="color:rgb(${INV_C[invCls(p)]})">&#9632;</span> <b>${invMoney(p.v)}</b> inventory${p.r?` <span style="color:#8A93A8">(incl. ${invMoney(p.r)} raw and in process)</span>`:''}`+
+      `<br>Freeport ${p.fp?Math.round(p.fp)+'%':'none'} · est. tax on inventory <b>${p.tax?invMoney(p.tax):'$0'}</b> a year${p.z===1?'<br>Claims the FTZ exemption':''}${p.zs?`<br><span style="color:rgb(${INV_C.link})">Possible FTZ link: ${esc(p.zs)}</span>`:''}`+
+      `${p.ph?`<br><span style="color:#8A93A8">Phone ${esc(p.ph.replace(/^(\d{3})(\d{3})(\d{4})$/,'($1) $2-$3'))} · HCAD ${esc(p.id)}</span>`:`<br><span style="color:#8A93A8">HCAD ${esc(p.id)}</span>`}`},
   {key:'ftz',group:'logistics',label:'Foreign-Trade Zones and subzones',kind:'point',sw:'rgb(27,143,106)',color:p=>p.kind==='subzone'?[60,170,130]:[27,143,106],
     radius:p=>p.kind==='subzone'?4:8,labelZ:7,text:p=>p.kind==='subzone'?'':'FTZ '+p.zone,
     legend:()=>[['FTZ grantee location','dot',[27,143,106]],['FTZ subzone (company site)','dot',[60,170,130]],['Points, not zone boundaries; subzone list Feb 2025 (third-party compilation)','note']],
@@ -1159,7 +1173,7 @@ const IND=[
     tip:p=>`<b>Opportunity Zone 1.0 (2018)</b><br>Designation ends Dec 31, 2026; investments already made keep their benefits<br><span style="color:#8A93A8">2010 census tract ${esc(p.tract||'')}</span>`},
 ];
 const indData={}; state.ind=Object.fromEntries(IND.map(o=>[o.key,!!o.on])); state.indOp=Object.fromEntries(IND.map(o=>[o.key,1]));
-state.occSel=0; state.jobSel='matl'; state.wjSel='wi'; state.crimeSel='b'; state.dp={building:true,planned:true,done:true,storage:false}; state.focus=true; state.color='rate'; state.railOnly=false; state.dev={on:false,ac:10}; state.proj={now:true,soon:true,later:true,done:false,routine:false};
+state.occSel=0; state.jobSel='matl'; state.wjSel='wi'; state.crimeSel='b'; state.inv={min:5e6,fp:true,ftz:true}; state.dp={building:true,planned:true,done:true,storage:false}; state.focus=true; state.color='rate'; state.railOnly=false; state.dev={on:false,ac:10}; state.proj={now:true,soon:true,later:true,done:false,routine:false};
 const anyIndOn=()=>IND.some(o=>state.ind[o.key]&&o.key!=='ports'&&o.key!=='airports');
 async function loadLayerData(key){
   const src=(IND.find(o=>o.key===key)||{}).src;
@@ -2060,6 +2074,15 @@ for(const [gk,gt] of GROUPS){
     if(o.key==='jobs_tract'){ const sub=document.createElement('div'); sub.id='jobOpts'; sub.className='occopts'; sub.style.display='none';
       sub.innerHTML=`<select id="jobSel" aria-label="Job group shown on the map">${Object.entries(JOB_NAME).map(([k,l])=>`<option value="${k}" ${k===state.jobSel?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
       body.appendChild(sub); sub.querySelector('select').onchange=e=>{ state.jobSel=e.target.value; renderLegend(); refresh(); scheduleUrl(); }; }
+    if(o.key==='inventory'){
+      const sub=document.createElement('div'); sub.id='invOpts'; sub.style.display='none';
+      sub.innerHTML=`<div class="occopts"><select aria-label="Minimum inventory">${[[1e6,'$1M+'],[5e6,'$5M+'],[25e6,'$25M+'],[1e8,'$100M+']].map(([v,l])=>`<option value="${v}" ${v===state.inv.min?'selected':''}>Inventory ${l}</option>`).join('')}</select></div>`+
+        [['fp','Include mostly freeport (50%+)'],['ftz','Include current and possible FTZ users']].map(([k,tx])=>`<label class="chk sub"><input type="checkbox" data-k="${k}" ${state.inv[k]?'checked':''}>${CHK}<span class="pdot" style="background:rgb(${INV_C[k]})"></span><span>${tx}</span></label>`).join('');
+      const re=()=>{ for(const k in showCache) if(k.startsWith('inventory:')) delete showCache[k]; refresh(); scheduleUrl(); };
+      sub.querySelector('select').onchange=e=>{ state.inv.min=+e.target.value; re(); };
+      sub.querySelectorAll('input').forEach(i=>i.onchange=()=>{ state.inv[i.dataset.k]=i.checked; re(); });
+      body.appendChild(sub);
+    }
     if(o.key==='wjobs'||o.key==='crime'){ const sub=document.createElement('div'); sub.id=o.key+'Opts'; sub.className='occopts'; sub.style.display='none';
       const opts=o.key==='wjobs'?WJ_NAME:{b:'Business property crime',a:'All reported crime'}, sk=o.key==='wjobs'?'wjSel':'crimeSel';
       sub.innerHTML=`<select aria-label="${o.key==='wjobs'?'Industry shown on the map':'Crime type shown on the map'}">${Object.entries(opts).map(([k,l])=>`<option value="${k}" ${k===state[sk]?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
@@ -2089,6 +2112,7 @@ function syncPanel(){
   if($('occOpts')) $('occOpts').style.display=state.ind.pumas?'':'none';
   if($('jobOpts')) $('jobOpts').style.display=state.ind.jobs_tract?'':'none';
   if($('wjobsOpts')) $('wjobsOpts').style.display=state.ind.wjobs?'':'none';
+  if($('invOpts')) $('invOpts').style.display=state.ind.inventory?'':'none';
   if($('crimeOpts')) $('crimeOpts').style.display=state.ind.crime?'':'none';
   if(!state.ind.rail_served&&state.railOnly){ state.railOnly=false; $('railOnly').checked=false; filterVer++; }
   $('focusRow').style.display=anyIndOn()&&state.shade?'':'none';
@@ -2161,7 +2185,7 @@ async function siteChecks(p){
 }
 async function computeChecks(p){
   if(p.lon==null) return [];
-  const keys=['rail_served','zoning','etj','fire','crime','opp_zones','opp_zones_v1','tracts','dev_projects','flood','wetlands','evac','contam','road_projects','bridges','freight','congestion','hazmat','transit','tez','electric','gas_util','watersheds','ftz','rail_terminals','container_yards','rail_yards']; await Promise.all(keys.map(loadLayerData));
+  const keys=['rail_served','zoning','etj','fire','crime','inventory','opp_zones','opp_zones_v1','tracts','dev_projects','flood','wetlands','evac','contam','road_projects','bridges','freight','congestion','hazmat','transit','tez','electric','gas_util','watersheds','ftz','rail_terminals','container_yards','rail_yards']; await Promise.all(keys.map(loadLayerData));
   const x=p.lon,y=p.lat, out=[], D=indData;
   if(D.rail_served){ const r=RS&&RS[p.acct]; out.push(['Rail',r?`${esc(RAIL_NAME[r[0]]||r[0]||'Unknown')} track <span>${r[1]} ft</span>`:'<span>No track within 100 ft</span>']); }
   if(D.rail_terminals&&D.rail_terminals.features){
@@ -2177,6 +2201,8 @@ async function computeChecks(p){
     const ny=D.container_yards.features.filter(f=>f.properties.kind==='yard').map(f=>[miles([x,y],f.geometry.coordinates),f.properties]).sort((a,b)=>a[0]-b[0]).slice(0,2);
     out.push(['Nearest container yards',ny.length?ny.map(([dm,q])=>`${esc(q.name)} <span>${dm.toFixed(1)} mi</span>`).join('<br>'):'<span>None listed</span>']); }
   if(D.zoning){ const f=featAt(D.zoning,x,y); out.push(['Zoning',f?`${esc(f.properties.city)} ${esc(f.properties.code)} <span>${esc(ZONE_NAME[f.properties.cat]||'')}</span>`:'<span>None mapped (no zoning, or no city layer)</span>']); }
+  if(D.inventory&&D.inventory.features){ const here=D.inventory.features.filter(f=>Math.abs(f.geometry.coordinates[0]-x)<0.002&&Math.abs(f.geometry.coordinates[1]-y)<0.002&&miles([x,y],f.geometry.coordinates)<=0.06).map(f=>f.properties).sort((a,b)=>b.v-a.v);
+    out.push(['Business inventory here',here.length?here.slice(0,3).map(q=>`${esc(q.n)} <span>${invMoney(q.v)} inventory, est. tax ${q.tax?invMoney(q.tax):'$0'} a year${q.z===1?', claims FTZ':q.z===2?', possible FTZ link':q.fp>=50?', mostly freeport':''}</span>`).join('<br>')+(here.length>3?` <span>+${here.length-3} more</span>`:''):'<span>No HCAD business account with $1M+ inventory at this address</span>']); }
   if(D.etj&&D.etj.features){ const f=featAt(D.etj,x,y); out.push(['City ETJ',f?`${esc(tc(f.properties.city||''))} ETJ <span>No city tax; city platting rules apply</span>`:'<span>Not in a city ETJ (inside city limits or open county)</span>']); }
   if(D.opp_zones){ const f=featAt(D.opp_zones,x,y), v1=D.opp_zones_v1&&featAt(D.opp_zones_v1,x,y);
     out.push(['Opportunity Zone 2.0',(f?`Yes${f.properties.rural?', rural':''} <span>from Jan 1, 2027 · tract ${esc(f.properties.tract||'')}</span>`:'<span>No</span>')+
@@ -2438,7 +2464,7 @@ async function openCompare(){
       .map(([k,lab])=>[lab+' (30 min)',x=>x._lab&&x._lab.occ?fmtK(x._lab.occ[k]):'…']):[]),
     ['sec','Site'],
     ['Zoning',x=>cell(x,'Zoning')],['City ETJ',x=>cell(x,'City ETJ')],['Flood zone',x=>cell(x,'Flood zone')],['Wetlands',x=>cell(x,'Wetlands')],['Evacuation zone',x=>cell(x,'Evacuation zone')],
-    ['Opportunity Zone',x=>cell(x,'Opportunity Zone')],['Enterprise Zone',x=>cell(x,'Enterprise Zone')],['Foreign-Trade Zone',x=>cell(x,'Foreign-Trade Zone')],
+    ['Opportunity Zone',x=>cell(x,'Opportunity Zone')],['Enterprise Zone',x=>cell(x,'Enterprise Zone')],['Foreign-Trade Zone',x=>cell(x,'Foreign-Trade Zone')],['Business inventory',x=>cell(x,'Business inventory here')],
     ['Electric utility',x=>cell(x,'Electric utility')],['Gas utility',x=>cell(x,'Gas utility')],['Watershed',x=>cell(x,'Watershed (HCFCD)')],['Nearest cleanup site',x=>cell(x,'Nearest cleanup site')],
   ];
   const numIn=(s,re)=>{ const m=String(s||'').replace(/,/g,'').match(re); return m?parseFloat(m[1]):null; };

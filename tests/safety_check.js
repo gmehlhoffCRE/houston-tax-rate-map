@@ -57,6 +57,17 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms)); const res=[]; const check=(n,o
  check('ETJs loaded for major cities',['Houston','Katy','Baytown','League City','Conroe','Pearland','Tomball'].every(c=>etj.includes(c)),etj.length+' cities');
  ids=await p.evaluate(()=>window.__app.layerIds()); check('ETJ outlines drawn',ids.some(i=>/^ind-etj-/.test(i)));
  await p.screenshot({path:path.join(shots,'S4-etj.png')});
+ // business inventory (HCAD)
+ await p.click('button[data-tab="layers"]').catch(()=>{}); await sleep(300);
+ check('inventory row turns on',await row('Business inventory'));
+ await p.evaluate(()=>window.__app.setView(-95.30,29.74,10)); await sleep(4500);
+ ids=await p.evaluate(()=>window.__app.layerIds()); const lg=await p.$eval('#layLeg',e=>e.innerText);
+ check('inventory dots and legend',ids.some(i=>/^ind-inventory-/.test(i))&&/Already claims the FTZ exemption/.test(lg)&&/possible zone user/.test(lg),lg.split('\n').slice(0,6).join(' | '));
+ check('inventory filters visible',await p.isVisible('#invOpts select'));
+ const cnt=async()=>p.evaluate(()=>{ const d=window.__app.indData.inventory, s=window.__app.state.inv; return d.features.filter(f=>f.properties.v>=s.min&&(f.properties.z?s.ftz:f.properties.fp>=50?s.fp:true)).length; });
+ const c5=await cnt(); await p.selectOption('#invOpts select','25000000'); await sleep(600); const c25=await cnt();
+ check('minimum inventory filter narrows the dots',c25>0&&c25<c5,c5+' -> '+c25);
+ await p.screenshot({path:path.join(shots,'S5-inventory.png')});
  check('no script errors',errs.length===0,errs.join(' | '));
  console.log(`${res.filter(Boolean).length}/${res.length} passed`); await b.close();
 })();
